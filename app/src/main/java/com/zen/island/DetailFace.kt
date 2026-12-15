@@ -860,15 +860,7 @@ internal fun DetailFace(
                             runCatching { uriHandler.openUri("https://explorer.solana.com/address/$address") }
                         }
                         Spacer(Modifier.weight(1f))
-                        Text(
-                            text = "Data provided by CoinGecko",
-                            color = Color.White.copy(alpha = 0.4f),
-                            style = TextStyle(
-                                fontFamily = IslandSans,
-                                fontWeight = FontWeight.Normal,
-                                fontSize = 10.5.sp,
-                            ),
-                        )
+                        DataAttribution("Powered by CoinGecko API")
                     }
                 }
             } else if (isLoading) {

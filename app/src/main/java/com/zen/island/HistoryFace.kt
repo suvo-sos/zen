@@ -211,15 +211,7 @@ internal fun HistoryFace(
                 Modifier.weight(1f),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = "Data provided by CoinGecko",
-                    color = Color.White.copy(alpha = 0.35f),
-                    style = TextStyle(
-                        fontFamily = IslandSans,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 10.sp,
-                    ),
-                )
+                DataAttribution("Powered by CoinGecko API")
             }
             Box(
                 Modifier

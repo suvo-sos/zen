@@ -371,6 +371,15 @@ internal fun NewsFace(
             }
         }
 
+        if (items.isNotEmpty()) {
+            DataAttribution(
+                text = "Data provided by CoinGecko",
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .padding(top = 4.dp),
+            )
+        }
+
         Spacer(Modifier.height(9.dp))
 
         LazyColumn(
@@ -622,7 +631,6 @@ internal fun NewsFace(
                         val footerText = when {
                             loadingOlder -> "Loading more…"
                             endReached && items.isNotEmpty() -> "No more headlines"
-                            items.isNotEmpty() -> "Data provided by CoinGecko"
                             else -> ""
                         }
                         if (footerText.isNotEmpty()) {

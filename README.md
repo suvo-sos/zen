@@ -2,7 +2,7 @@
 
 Your everyday tracking island for your phone: wallet balance, holdings, charts, trades, news and alerts, all in one floating pill, in-app and over every other app.
 
-[![Download APK](download-button.svg)](https://github.com/suvo-sos/zen/releases/tag/v1.0.0)
+[![Download APK](download-button.svg)](https://github.com/suvo-sos/zen/releases/latest)
 
 ## Features
 

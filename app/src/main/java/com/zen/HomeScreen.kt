@@ -74,6 +74,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.content.ContextCompat
 import com.zen.island.AlertSounds
 import com.zen.island.ClosedMode
+import com.zen.island.DataAttribution
 import com.zen.island.IslandMono
 import com.zen.island.IslandSans
 import com.zen.island.JupiterPrefs
@@ -427,6 +428,11 @@ private fun HeroWalletCard(
                     )
                 }
             }
+            Spacer(Modifier.height(4.dp))
+            DataAttribution(
+                text = "Price data by CoinGecko",
+                color = Color.White.copy(alpha = 0.62f),
+            )
         }
 
         state.message?.let {

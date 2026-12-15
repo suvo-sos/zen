@@ -56,6 +56,7 @@ import com.zen.R
 internal fun TradesFace(
     trades: List<JupiterTrade>,
     walletAddress: String?,
+    dataProvidedByCoinGecko: Boolean,
     jupiterConnected: Boolean,
     loadFailed: Boolean = false,
     checkedAtMillis: Long,
@@ -253,6 +254,13 @@ internal fun TradesFace(
                     )
                 }
             }
+        }
+
+        if (walletAddress != null && dataProvidedByCoinGecko) {
+            DataAttribution(
+                text = "Data provided by CoinGecko",
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
 
         Spacer(Modifier.height(10.dp))

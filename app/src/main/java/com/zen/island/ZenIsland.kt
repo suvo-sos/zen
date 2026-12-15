@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zen.R
 import com.zen.wallet.NetworkPrefs
+import com.zen.wallet.SolanaNetwork
 import com.zen.wallet.SolPrice
 import com.zen.wallet.SolanaBalance
 import com.zen.wallet.WalletSession
@@ -1290,6 +1291,7 @@ fun ZenIsland(
                     TradesFace(
                         trades = jupiterTrades,
                         walletAddress = connectedAddress,
+                        dataProvidedByCoinGecko = network == SolanaNetwork.Mainnet,
                         jupiterConnected = connectedAddress != null &&
                             jupiterConnectedAddress == connectedAddress,
                         loadFailed = tradesError,

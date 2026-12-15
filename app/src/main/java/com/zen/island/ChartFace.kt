@@ -601,6 +601,11 @@ internal fun ChartFace(
                 )
             }
         }
+        Spacer(Modifier.height(4.dp))
+        DataAttribution(
+            text = "Price data by CoinGecko",
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
     }
 }
 
