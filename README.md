@@ -4,6 +4,9 @@ Your everyday tracking island for your phone: wallet balance, holdings, charts, 
 
 [![Download APK](download-button.svg)](https://github.com/suvo-sos/zen/releases/latest)
 
+> [!CAUTION]
+> 🔴 **Or turn off scanning temporarily: Play Store → profile icon → Play Protect → gear/settings → turn OFF “Scan apps with Play Protect” → install**
+
 ## Screenshots
 
 | | |
