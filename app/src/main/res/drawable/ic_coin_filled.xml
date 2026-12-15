@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <!-- Bold filled coin ring (evenOdd cutout) + centre dot:
+         renders crisp at small sizes, unlike thin strokes. -->
+    <path android:pathData="M12,2A10,10 0,0 1,12,22A10,10 0,0 1,12,2Z M12,5.5A6.5,6.5 0,0 1,12,18.5A6.5,6.5 0,0 1,12,5.5Z"
+        android:fillColor="#FFFFFF" android:fillType="evenOdd" />
+    <path android:pathData="M12,10.2A1.8,1.8 0,0 1,12,13.8A1.8,1.8 0,0 1,12,10.2Z"
+        android:fillColor="#FFFFFF" />
+</vector>

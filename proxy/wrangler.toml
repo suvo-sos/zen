@@ -1,0 +1,9 @@
+name = "zen-prices"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Public settings only. The API key is a secret, never a var:
+#   npx wrangler secret put COINGECKO_API_KEY
+[vars]
+API_BASE = "https://pro-api.coingecko.com/api/v3"
+CACHE_SECONDS = "60"

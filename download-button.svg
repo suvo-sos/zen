@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="92" viewBox="0 0 360 92">
+  <rect x="2" y="2" width="356" height="88" rx="44" fill="#FFFFFF" stroke="rgba(0,0,0,0.14)" stroke-width="2"/>
+  <circle cx="58" cy="46" r="30" fill="#000000"/>
+  <g transform="translate(34,22) scale(0.4444)" fill="#FFFFFF">
+    <path d="M29.80,26.80 H50.90 A3.00,3.00 0 0 1 53.90,29.80 V50.90 A3.00,3.00 0 0 1 50.90,53.90 H29.80 A3.00,3.00 0 0 1 26.80,50.90 V29.80 A3.00,3.00 0 0 1 29.80,26.80 Z"/>
+    <path d="M57.10,54.10 H78.20 A3.00,3.00 0 0 1 81.20,57.10 V78.20 A3.00,3.00 0 0 1 78.20,81.20 H57.10 A3.00,3.00 0 0 1 54.10,78.20 V57.10 A3.00,3.00 0 0 1 57.10,54.10 Z"/>
+  </g>
+  <text x="106" y="47" font-family="Arial, Helvetica, sans-serif" font-size="27" font-weight="bold" fill="#000000" dominant-baseline="central">Download APK</text>
+</svg>

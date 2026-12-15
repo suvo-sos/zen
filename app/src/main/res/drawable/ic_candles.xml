@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <!-- Left candle body: rounded rect x4..10, y6..18 (from owner's SVG) -->
+    <path android:pathData="M5.85,6H8.15A1.85,1.85 0,0 1,10 7.85V16.15A1.85,1.85 0,0 1,8.15 18H5.85A1.85,1.85 0,0 1,4 16.15V7.85A1.85,1.85 0,0 1,5.85 6Z"
+        android:strokeWidth="1.5" android:strokeColor="#FFFFFF" android:strokeLineJoin="round" android:fillColor="#00000000" />
+    <!-- Right candle body: rounded rect x14..20, y11..18 -->
+    <path android:pathData="M15.85,11H18.15A1.85,1.85 0,0 1,20 12.85V16.15A1.85,1.85 0,0 1,18.15 18H15.85A1.85,1.85 0,0 1,14 16.15V12.85A1.85,1.85 0,0 1,15.85 11Z"
+        android:strokeWidth="1.5" android:strokeColor="#FFFFFF" android:strokeLineJoin="round" android:fillColor="#00000000" />
+    <!-- Wicks -->
+    <path android:pathData="M17,3V11M17,18V21"
+        android:strokeWidth="1.5" android:strokeColor="#FFFFFF" android:strokeLineCap="round" android:fillColor="#00000000" />
+    <path android:pathData="M7,3V6M7,18V21"
+        android:strokeWidth="1.5" android:strokeColor="#FFFFFF" android:strokeLineCap="round" android:fillColor="#00000000" />
+</vector>
