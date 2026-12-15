@@ -276,13 +276,21 @@ fun ZenIsland(
         }
     }
     var solTicker by remember { mutableStateOf<MarketData.Ticker?>(null) }
-    // One batch fetch of real CoinGecko coin logos for the badges.
+    // Batch fetch of real CoinGecko coin logos for the badges,
+    // retried periodically (owner: seeing fake fallback logos):
+    // this composition can live forever in the overlay service,
+    // so a one-shot batch that failed at first launch (offline,
+    // proxy hiccup) would never retry. ensureCoinLogos is a
+    // no-op network-wise once everything is cached on disk.
     LaunchedEffect(Unit) {
-        MarketData.ensureCoinLogos(
-            islandContext,
-            (ChartCoins + SendCoins + MorePrefs.customCoins.value.map { it.coin })
-                .map { it.cg }.distinct(),
-        )
+        while (true) {
+            MarketData.ensureCoinLogos(
+                islandContext,
+                (ChartCoins + SendCoins + MorePrefs.customCoins.value.map { it.coin })
+                    .map { it.cg }.distinct(),
+            )
+            delay(60_000)
+        }
     }
     LaunchedEffect(Unit) {
         while (true) {

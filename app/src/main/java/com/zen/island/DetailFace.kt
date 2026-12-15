@@ -481,6 +481,7 @@ internal fun DetailFace(
                     items(shownHoldings, key = { "h-" + it.address + it.symbol }) { holding ->
                         HoldingRow(
                             holding = holding,
+                            network = network,
                             expanded = expandedKey == "h-" + holding.address + holding.symbol,
                             sharePct = holding.valueUsd?.let { value ->
                                 val total = wallet.totalValue
@@ -521,7 +522,13 @@ internal fun DetailFace(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            CoinBadge(token.symbol, token.symbol, 26.dp, mint = token.address)
+                            CoinBadge(
+                                token.symbol, token.symbol, 26.dp,
+                                // BTC native has no mint: symbol logo
+                                // via the batch cache instead.
+                                mint = if (network == "bitcoin") null else token.address,
+                                network = if (network == "ethereum") "eth" else network,
+                            )
                             Spacer(Modifier.width(10.dp))
                             Text(
                                 text = token.symbol.ifEmpty { "?" },
@@ -1386,6 +1393,7 @@ private fun poolAgeText(iso: String): String {
 @Composable
 private fun HoldingRow(
     holding: Holding,
+    network: String = "solana",
     expanded: Boolean = false,
     sharePct: Double? = null,
     onToggle: () -> Unit = {},
@@ -1421,7 +1429,11 @@ private fun HoldingRow(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CoinBadge(holding.symbol, holding.name, 28.dp, mint = holding.address)
+        CoinBadge(
+            holding.symbol, holding.name, 28.dp,
+            mint = if (network == "bitcoin") null else holding.address,
+            network = if (network == "ethereum") "eth" else network,
+        )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(

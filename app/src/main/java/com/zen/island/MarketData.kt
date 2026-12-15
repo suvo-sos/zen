@@ -78,7 +78,10 @@ internal object MarketData {
 
     private fun logoNoneFile(context: Context, key: String): File {
         val dir = File(context.filesDir, "coin_logos").apply { mkdirs() }
-        return File(dir, key.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".none")
+        // ".none2": bumps past markers written by the old code,
+        // which negative-cached transient download failures —
+        // old markers are ignored and those logos re-lookup once.
+        return File(dir, key.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".none2")
     }
 
     private fun logoCached(context: Context, key: String): Boolean {
@@ -90,16 +93,21 @@ internal object MarketData {
         return logoNoneFile(context, key).exists()
     }
 
-    private fun downloadLogo(url: String, file: File): Boolean = try {
+    private enum class LogoDownload { Ok, BadContent, Transient }
+
+    private fun downloadLogo(url: String, file: File): LogoDownload = try {
         val bytes = httpGetBytes(url)
         if (BitmapFactory.decodeByteArray(bytes, 0, bytes.size) == null) {
-            false
+            LogoDownload.BadContent
         } else {
             file.writeBytes(bytes)
-            true
+            LogoDownload.Ok
         }
     } catch (e: Exception) {
-        false
+        // Network/timeout failure: callers must not negative-cache
+        // this — one hiccup used to mean the fake drawn logo
+        // forever (owner report).
+        LogoDownload.Transient
     }
 
     /** Batch-fetch any missing CoinGecko logos (one markets call). */
@@ -126,7 +134,7 @@ internal object MarketData {
                     if (id in missing &&
                         image.startsWith("https://coin-images.coingecko.com/")
                     ) {
-                        if (downloadLogo(image, logoFile(context, id))) {
+                        if (downloadLogo(image, logoFile(context, id)) == LogoDownload.Ok) {
                             logoReady[id] = true
                         }
                     }
@@ -142,7 +150,7 @@ internal object MarketData {
      * token info), deduped in flight and cached on disk —
      * including a negative marker when the token has none.
      */
-    suspend fun ensureMintLogo(context: Context, mint: String) {
+    suspend fun ensureMintLogo(context: Context, mint: String, network: String = "solana") {
         if (mint.isEmpty() || logoCached(context, mint)) return
         val claimed = synchronized(logoLock) { mintInFlight.add(mint) }
         if (!claimed) return
@@ -150,14 +158,22 @@ internal object MarketData {
             withContext(Dispatchers.IO) {
                 // null = lookup failed (retry next launch);
                 // "" = looked up, no logo (negative-cached below).
-                val iconUrl: String? = onchainInfo(mint)?.let { info ->
+                val iconUrl: String? = onchainInfo(mint, network)?.let { info ->
                     info.imageUrl?.takeIf { it.startsWith("https://") } ?: ""
                 }
                 when {
                     iconUrl == null -> Unit // transient failure: retry later
                     iconUrl.isEmpty() -> logoNoneFile(context, mint).writeBytes(ByteArray(0))
-                    downloadLogo(iconUrl, logoFile(context, mint)) -> logoReady[mint] = true
-                    else -> logoNoneFile(context, mint).writeBytes(ByteArray(0))
+                    else -> when (downloadLogo(iconUrl, logoFile(context, mint))) {
+                        LogoDownload.Ok -> logoReady[mint] = true
+                        // Bad content will not fix itself; a
+                        // transient network failure must NOT be
+                        // negative-cached, or the drawn fallback
+                        // logo sticks forever (owner report).
+                        LogoDownload.BadContent ->
+                            logoNoneFile(context, mint).writeBytes(ByteArray(0))
+                        LogoDownload.Transient -> Unit
+                    }
                 }
             }
         } finally {
@@ -413,16 +429,19 @@ internal object MarketData {
      * ZenLauncher's WalletData makes. Null only when both calls
      * fail; a token CoinGecko does not know answers empty fields.
      */
-    suspend fun onchainInfo(mint: String): OnchainToken? = withContext(Dispatchers.IO) {
+    suspend fun onchainInfo(
+        mint: String,
+        network: String = "solana",
+    ): OnchainToken? = withContext(Dispatchers.IO) {
         if (mint.isEmpty()) return@withContext null
         val base = parseOnchainToken(
-            getJson("$CG_BASE/onchain/networks/solana/tokens/$mint"),
+            getJson("$CG_BASE/onchain/networks/$network/tokens/$mint"),
         )
         if (base != null && !base.symbol.isNullOrEmpty() && !base.imageUrl.isNullOrEmpty()) {
             return@withContext base
         }
         val info = parseOnchainToken(
-            getJson("$CG_BASE/onchain/networks/solana/tokens/$mint/info"),
+            getJson("$CG_BASE/onchain/networks/$network/tokens/$mint/info"),
         )
         when {
             base == null -> info

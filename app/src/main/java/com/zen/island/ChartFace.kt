@@ -80,15 +80,18 @@ internal fun CachedCoinImage(
     mint: String?,
     fallbackName: String,
     modifier: Modifier = Modifier,
+    // Wallet API network segment for mint lookups ("solana"
+    // default; Detail passes "eth" for EVM holdings).
+    network: String = "solana",
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val ready = key?.let { MarketData.isLogoReady(it) } ?: false
     // CoinGecko logos are fetched once by the startup batch in
     // ZenIsland (badges must not race it into single-coin calls);
     // mint logos fetch lazily here, once per token ever.
-    LaunchedEffect(key) {
+    LaunchedEffect(key, network) {
         if (mint != null) {
-            MarketData.ensureMintLogo(context, mint)
+            MarketData.ensureMintLogo(context, mint, network)
         }
     }
     var bitmap by remember(key, ready) {
@@ -132,6 +135,7 @@ internal fun CoinBadge(
     name: String,
     size: androidx.compose.ui.unit.Dp,
     mint: String? = null,
+    network: String = "solana",
 ) {
     val cgId = remember(symbol, MorePrefs.customCoins.value) {
         (ChartCoins + SendCoins)
@@ -157,6 +161,7 @@ internal fun CoinBadge(
             mint = logoMint,
             fallbackName = name,
             modifier = Modifier.fillMaxSize(),
+            network = network,
         )
     }
 }

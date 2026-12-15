@@ -371,15 +371,6 @@ internal fun NewsFace(
             }
         }
 
-        if (items.isNotEmpty()) {
-            DataAttribution(
-                text = "Data provided by CoinGecko",
-                modifier = Modifier
-                    .align(Alignment.End)
-                    .padding(top = 4.dp),
-            )
-        }
-
         Spacer(Modifier.height(9.dp))
 
         LazyColumn(
@@ -648,6 +639,17 @@ internal fun NewsFace(
                     }
                 }
             }
+        }
+
+        if (items.isNotEmpty()) {
+            // Attribution at the island's bottom center (owner
+            // request): new text, moved from under the header.
+            DataAttribution(
+                text = "Provided by CoinGecko",
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(top = 6.dp),
+            )
         }
     }
 }
