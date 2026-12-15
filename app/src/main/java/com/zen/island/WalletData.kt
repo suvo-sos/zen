@@ -60,13 +60,22 @@ internal object WalletDataClient {
         "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH" to "USDG",
     )
 
-    // [network] is the CoinGecko Wallet API network segment:
-    // "solana" (default, scanner/own-wallet), "bitcoin", or
-    // "ethereum" for Zen Check's EVM addresses — balances/PnL
-    // then ask for ethereum+polygon together (one 0x address is
-    // valid on both; the API returns whichever holds funds) and
-    // trades/transfers are fetched for both chains and merged.
+    // [network] is the app-internal chain key: "solana" (default,
+    // scanner/own-wallet), "bitcoin" (blockstream, see below), or
+    // "ethereum" for Zen Check's EVM addresses. Wallet API ids
+    // differ from the internal keys — probed live through the
+    // proxy: balances accepts networks=eth (NOT "ethereum"), and
+    // bitcoin/btc/polygon/matic are all rejected ("Invalid
+    // networks… Only networks with wallet balance data are
+    // supported"), so EVM maps to the "eth" segment only and a
+    // Polygon-only address simply reads as empty there.
     suspend fun fetch(address: String, network: String = "solana"): WalletDetail? = withContext(Dispatchers.IO) {
+        // Bitcoin never reaches the Wallet API below: its
+        // balances call for networks=bitcoin fails, and the retry
+        // loop turned that into a long skeleton then "could not
+        // load this wallet" (owner report). Blockstream answers
+        // BTC balances directly (see fetchBitcoin).
+        if (network == "bitcoin") return@withContext fetchBitcoin(address)
         var attempt = 0
         while (true) {
             attempt++
@@ -86,29 +95,25 @@ internal object WalletDataClient {
                 val windowEnd = now - 120_000L
                 val window = "?from=${stampFmt.format(Date(windowEnd - 30L * 24 * 3600 * 1000))}" +
                     "&to=${stampFmt.format(Date(windowEnd))}&per_page=100"
-                val evm = network == "ethereum"
-                val networksParam = if (evm) "ethereum,polygon" else network
+                // Internal key -> Wallet API network id (see the
+                // fetch doc: "ethereum" is rejected, "eth" works).
+                val apiNetwork = if (network == "ethereum") "eth" else network
                 val texts = coroutineScope {
-                    val jobs = mutableListOf(
+                    listOf(
                         async {
                             getText(
                                 "$WALLET_BASE$encoded/balances" +
-                                    "?networks=$networksParam&sort=value_usd_desc&per_page=100",
+                                    "?networks=$apiNetwork&sort=value_usd_desc&per_page=100",
                             )
                         },
                         async {
                             getText(
-                                "$WALLET_BASE$encoded/pnl?networks=$networksParam&per_page=100",
+                                "$WALLET_BASE$encoded/pnl?networks=$apiNetwork&per_page=100",
                             )
                         },
-                        async { getText("${networkWalletsBase(network)}$encoded/trades$window") },
-                        async { getText("${networkWalletsBase(network)}$encoded/transfers$window") },
-                    )
-                    if (evm) {
-                        jobs += async { getText("${networkWalletsBase("polygon")}$encoded/trades$window") }
-                        jobs += async { getText("${networkWalletsBase("polygon")}$encoded/transfers$window") }
-                    }
-                    jobs.awaitAll()
+                        async { getText("${networkWalletsBase(apiNetwork)}$encoded/trades$window") },
+                        async { getText("${networkWalletsBase(apiNetwork)}$encoded/transfers$window") },
+                    ).awaitAll()
                 }
                 // Balances are the one essential section: without
                 // them there is nothing to render, so retry like
@@ -122,18 +127,8 @@ internal object WalletDataClient {
                 }
                 val payload = JSONObject().put("balances", JSONObject(balancesText))
                 texts[1]?.let { runCatching { payload.put("pnl", JSONObject(it)) } }
-                val tradesText = if (evm) {
-                    mergeDataTexts(texts[2], texts[4])
-                } else {
-                    texts[2]
-                }
-                val transfersText = if (evm) {
-                    mergeDataTexts(texts[3], texts[5])
-                } else {
-                    texts[3]
-                }
-                tradesText?.let { runCatching { payload.put("trades", JSONObject(it)) } }
-                transfersText?.let { runCatching { payload.put("transfers", JSONObject(it)) } }
+                texts[2]?.let { runCatching { payload.put("trades", JSONObject(it)) } }
+                texts[3]?.let { runCatching { payload.put("transfers", JSONObject(it)) } }
                 // Symbol lookups use the Solana onchain token
                 // endpoint; other networks keep the API's labels.
                 val extraSymbols = if (network == "solana") {
@@ -157,6 +152,70 @@ internal object WalletDataClient {
         null
     }
 
+    /**
+     * Bitcoin balance for the Detail face, from blockstream.info's
+     * public Esplora API (no key): funded minus spent satoshis,
+     * confirmed + mempool. Priced through the zen-prices worker's
+     * CoinGecko simple/price. One attempt, no retries — a failure
+     * returns null and the face shows its error at once instead
+     * of spinning through the Wallet API retry loop. Trades/PnL
+     * sections stay empty (partial), as when those Wallet API
+     * sections fail for other networks.
+     */
+    private suspend fun fetchBitcoin(address: String): WalletDetail? {
+        val encoded = URLEncoder.encode(address, "UTF-8")
+        val statsText = getText("https://blockstream.info/api/address/$encoded")
+            ?: return null
+        val root = runCatching { JSONObject(statsText) }.getOrNull() ?: return null
+        fun sats(node: JSONObject?): Long {
+            if (node == null) return 0L
+            return node.optLong("funded_txo_sum") - node.optLong("spent_txo_sum")
+        }
+        val balanceSats = sats(root.optJSONObject("chain_stats")) +
+            sats(root.optJSONObject("mempool_stats"))
+        val balanceBtc = balanceSats / 100_000_000.0
+
+        var price: Double? = null
+        var change24h: Double? = null
+        getText(
+            "https://zen-prices.suvo-uio.workers.dev/simple/price" +
+                "?ids=bitcoin&vs_currencies=usd&include_24hr_change=true",
+        )?.let { text ->
+            val btc = runCatching { JSONObject(text).optJSONObject("bitcoin") }
+                .getOrNull()
+            price = btc?.optDouble("usd")?.takeIf { it > 0 }
+            change24h = btc?.optDouble("bitcoin_usd_24h_change")
+        }
+        val valueUsd = price?.let { balanceBtc * it }
+        val holdings = ArrayList<Holding>()
+        if (balanceSats > 0L) {
+            holdings += Holding(
+                address = address,
+                symbol = "BTC",
+                name = "Bitcoin",
+                balance = balanceBtc,
+                valueUsd = valueUsd,
+                priceUsd = price,
+                change24h = change24h,
+                tokenType = "native",
+            )
+        }
+        return WalletDetail(
+            address = address,
+            partial = true,
+            missing = listOf("PnL", "trades", "transfers"),
+            totalValue = valueUsd ?: if (balanceSats > 0L) null else 0.0,
+            totalHoldings = holdings.size.toDouble(),
+            holdings = holdings,
+            realized = null,
+            unrealized = null,
+            pnlTokens = emptyList(),
+            trades = emptyList(),
+            transfers = emptyList(),
+            symbolByAddress = mapOf(address to "BTC"),
+        )
+    }
+
     /** One GET (12s timeouts); response body on 2xx, null otherwise. */
     private fun getText(url: String): String? = try {
         val connection = URL(url).openConnection() as HttpURLConnection
@@ -175,30 +234,6 @@ internal object WalletDataClient {
         }
     } catch (e: Exception) {
         null
-    }
-
-    /**
-     * Merge two section responses' `data` arrays (EVM trades/
-     * transfers fetched for ethereum and polygon separately),
-     * deduped by item id, back into one response body.
-     */
-    private fun mergeDataTexts(first: String?, second: String?): String? {
-        if (first == null) return second
-        if (second == null) return first
-        return runCatching {
-            val merged = JSONArray()
-            val seen = HashSet<String>()
-            for (text in listOf(first, second)) {
-                val data = JSONObject(text).optJSONArray("data") ?: continue
-                for (index in 0 until data.length()) {
-                    val item = data.optJSONObject(index) ?: continue
-                    val id = item.optString("id")
-                    if (id.isNotEmpty() && !seen.add(id)) continue
-                    merged.put(item)
-                }
-            }
-            JSONObject().put("data", merged).toString()
-        }.getOrElse { first }
     }
 
     /**
@@ -721,7 +756,14 @@ internal data class SafetyAssessment(
     val reasons: List<Pair<String, String>>,
 )
 
-internal fun assessWallet(w: WalletDetail, st: WalletStats): SafetyAssessment {
+internal fun assessWallet(
+    w: WalletDetail,
+    st: WalletStats,
+    // Wallet API network this wallet was fetched for. The SOL-fee
+    // branch below is Solana-only: a BTC/EVM wallet has no SOL by
+    // definition and must not be scored down for it.
+    network: String = "solana",
+): SafetyAssessment {
     var score = 40.0
     val labels = ArrayList<Triple<String, String, Int>>()
     val reasons = ArrayList<Pair<String, String>>()
@@ -782,7 +824,7 @@ internal fun assessWallet(w: WalletDetail, st: WalletStats): SafetyAssessment {
     if (st.hasSol && st.solBalance > 0) {
         score += 4; label("SOL holder", "good", 33)
         reason("good", "Holds $st.solBalanceText SOL (${SolPrice.formatUsd(st.solValue)}) for fees.")
-    } else if (!empty) {
+    } else if (!empty && network == "solana") {
         score -= 7; label("No SOL", "warn", 14)
         reason("warn", "No SOL in this wallet — it cannot pay its own fees.")
     }
@@ -1030,7 +1072,9 @@ internal object WalletDetailStore {
             return
         }
         val stats = walletStats(wallet)
-        val loaded = WalletDetailState.Loaded(wallet, stats, assessWallet(wallet, stats))
+        val loaded = WalletDetailState.Loaded(
+            wallet, stats, assessWallet(wallet, stats, network),
+        )
         synchronized(this) { cache[address] = loaded }
         _state.value = loaded
     }
