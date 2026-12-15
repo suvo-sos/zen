@@ -19,6 +19,11 @@ internal data class ScanResult(
     val token: String = "",
     val label: String = "",
     val message: String = "",
+    // CoinGecko Wallet API network segment for the Detail fetch
+    // ("solana" | "bitcoin" | "ethereum"). The QR scanner and the
+    // paste field only ever produce Solana; Zen Check sets this
+    // from the chain it detected in the selected text.
+    val network: String = "solana",
 ) {
     val hasAddress: Boolean get() = address != null
 }

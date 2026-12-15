@@ -44,8 +44,12 @@ internal object WalletDataClient {
     // aggregated server-side, now with no opaque worker in between.
     private const val WALLET_BASE =
         "https://zen-prices.suvo-uio.workers.dev/onchain/wallets/"
-    private const val NETWORK_WALLETS =
-        "https://zen-prices.suvo-uio.workers.dev/onchain/networks/solana/wallets/"
+
+    // Per-network trades/transfers base. The worker's allowlist is
+    // prefix-based (/onchain/networks/), so bitcoin/ethereum/
+    // polygon segments pass through with no worker change.
+    private fun networkWalletsBase(network: String) =
+        "https://zen-prices.suvo-uio.workers.dev/onchain/networks/$network/wallets/"
 
     /** Canonical mints the wallet API may not echo as a holding. */
     private val KNOWN_MINTS = mapOf(
@@ -56,7 +60,13 @@ internal object WalletDataClient {
         "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH" to "USDG",
     )
 
-    suspend fun fetch(address: String): WalletDetail? = withContext(Dispatchers.IO) {
+    // [network] is the CoinGecko Wallet API network segment:
+    // "solana" (default, scanner/own-wallet), "bitcoin", or
+    // "ethereum" for Zen Check's EVM addresses — balances/PnL
+    // then ask for ethereum+polygon together (one 0x address is
+    // valid on both; the API returns whichever holds funds) and
+    // trades/transfers are fetched for both chains and merged.
+    suspend fun fetch(address: String, network: String = "solana"): WalletDetail? = withContext(Dispatchers.IO) {
         var attempt = 0
         while (true) {
             attempt++
@@ -76,22 +86,29 @@ internal object WalletDataClient {
                 val windowEnd = now - 120_000L
                 val window = "?from=${stampFmt.format(Date(windowEnd - 30L * 24 * 3600 * 1000))}" +
                     "&to=${stampFmt.format(Date(windowEnd))}&per_page=100"
+                val evm = network == "ethereum"
+                val networksParam = if (evm) "ethereum,polygon" else network
                 val texts = coroutineScope {
-                    listOf(
+                    val jobs = mutableListOf(
                         async {
                             getText(
                                 "$WALLET_BASE$encoded/balances" +
-                                    "?networks=solana&sort=value_usd_desc&per_page=100",
+                                    "?networks=$networksParam&sort=value_usd_desc&per_page=100",
                             )
                         },
                         async {
                             getText(
-                                "$WALLET_BASE$encoded/pnl?networks=solana&per_page=100",
+                                "$WALLET_BASE$encoded/pnl?networks=$networksParam&per_page=100",
                             )
                         },
-                        async { getText("$NETWORK_WALLETS$encoded/trades$window") },
-                        async { getText("$NETWORK_WALLETS$encoded/transfers$window") },
-                    ).awaitAll()
+                        async { getText("${networkWalletsBase(network)}$encoded/trades$window") },
+                        async { getText("${networkWalletsBase(network)}$encoded/transfers$window") },
+                    )
+                    if (evm) {
+                        jobs += async { getText("${networkWalletsBase("polygon")}$encoded/trades$window") }
+                        jobs += async { getText("${networkWalletsBase("polygon")}$encoded/transfers$window") }
+                    }
+                    jobs.awaitAll()
                 }
                 // Balances are the one essential section: without
                 // them there is nothing to render, so retry like
@@ -105,9 +122,25 @@ internal object WalletDataClient {
                 }
                 val payload = JSONObject().put("balances", JSONObject(balancesText))
                 texts[1]?.let { runCatching { payload.put("pnl", JSONObject(it)) } }
-                texts[2]?.let { runCatching { payload.put("trades", JSONObject(it)) } }
-                texts[3]?.let { runCatching { payload.put("transfers", JSONObject(it)) } }
-                val extraSymbols = resolveTradeSymbols(payload)
+                val tradesText = if (evm) {
+                    mergeDataTexts(texts[2], texts[4])
+                } else {
+                    texts[2]
+                }
+                val transfersText = if (evm) {
+                    mergeDataTexts(texts[3], texts[5])
+                } else {
+                    texts[3]
+                }
+                tradesText?.let { runCatching { payload.put("trades", JSONObject(it)) } }
+                transfersText?.let { runCatching { payload.put("transfers", JSONObject(it)) } }
+                // Symbol lookups use the Solana onchain token
+                // endpoint; other networks keep the API's labels.
+                val extraSymbols = if (network == "solana") {
+                    resolveTradeSymbols(payload)
+                } else {
+                    emptyMap()
+                }
                 val wallet = normalize(payload, address, extraSymbols)
                 if (wallet == null) {
                     if (attempt >= 3) return@withContext null
@@ -142,6 +175,30 @@ internal object WalletDataClient {
         }
     } catch (e: Exception) {
         null
+    }
+
+    /**
+     * Merge two section responses' `data` arrays (EVM trades/
+     * transfers fetched for ethereum and polygon separately),
+     * deduped by item id, back into one response body.
+     */
+    private fun mergeDataTexts(first: String?, second: String?): String? {
+        if (first == null) return second
+        if (second == null) return first
+        return runCatching {
+            val merged = JSONArray()
+            val seen = HashSet<String>()
+            for (text in listOf(first, second)) {
+                val data = JSONObject(text).optJSONArray("data") ?: continue
+                for (index in 0 until data.length()) {
+                    val item = data.optJSONObject(index) ?: continue
+                    val id = item.optString("id")
+                    if (id.isNotEmpty() && !seen.add(id)) continue
+                    merged.put(item)
+                }
+            }
+            JSONObject().put("data", merged).toString()
+        }.getOrElse { first }
     }
 
     /**
@@ -957,7 +1014,7 @@ internal object WalletDetailStore {
     @Synchronized
     fun cached(address: String): WalletDetailState.Loaded? = cache[address]
 
-    suspend fun load(address: String, force: Boolean = false) {
+    suspend fun load(address: String, force: Boolean = false, network: String = "solana") {
         if (!force) {
             cached(address)?.let {
                 _state.value = it
@@ -967,7 +1024,7 @@ internal object WalletDetailStore {
             synchronized(this) { cache.remove(address) }
         }
         _state.value = WalletDetailState.Loading(address)
-        val wallet = WalletDataClient.fetch(address)
+        val wallet = WalletDataClient.fetch(address, network)
         if (wallet == null) {
             _state.value = WalletDetailState.Error(address)
             return

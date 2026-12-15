@@ -80,6 +80,10 @@ private fun toneColor(tone: String): Color = when (tone) {
 internal fun DetailFace(
     address: String,
     active: Boolean,
+    // Wallet API network segment for this address ("solana"
+    // default; Zen Check passes "bitcoin"/"ethereum" for the
+    // address kinds it detected in the selected text).
+    network: String = "solana",
     // Tab to land on (0 overview, 1 coins, 4 moves): set when the
     // wallet face opens your own wallet via All tokens/Transactions.
     initialTab: Int = 0,
@@ -112,9 +116,9 @@ internal fun DetailFace(
         expandedKey = if (expandedKey == key) null else key
     }
 
-    LaunchedEffect(address, active) {
+    LaunchedEffect(address, active, network) {
         if (active && address.isNotEmpty()) {
-            WalletDetailStore.load(address)
+            WalletDetailStore.load(address, network = network)
         }
     }
 

@@ -555,7 +555,11 @@ fun ZenIsland(
                 detailFromCheck = true
                 detailOwnWallet = false
                 detailInitialTab = 0
-                scannedRecipient = ScanResult(raw = request.raw, address = request.address)
+                scannedRecipient = ScanResult(
+                    raw = request.raw,
+                    address = request.address,
+                    network = request.network,
+                )
                 face = IslandFace.Detail
             }
             is IslandCheckRequest.Transaction -> {
@@ -1113,6 +1117,7 @@ fun ZenIsland(
                     DetailFace(
                         address = scannedRecipient?.address.orEmpty(),
                         active = face == IslandFace.Detail,
+                        network = scannedRecipient?.network ?: "solana",
                         initialTab = detailInitialTab,
                         onBack = {
                             sendOpen = false
