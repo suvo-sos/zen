@@ -137,8 +137,9 @@ private val White = Color.White
  * The Dynamic Island, ported 1:1 from index.html.
  *
  * Geometry: compact 190×32dp radius 16, expanded 208dp tall at
- * min(432dp, screen - 32dp) radius 32, docked flush at the screen
- * top (0dp, owner request). Receive grows the island to
+ * min(432dp, screen - 32dp) radius 32, docked flush to the top
+ * edge in Auto. Android draws the system status bar over app
+ * overlays, so its icons can overlap the island there. Receive grows the island to
  * expandedWidth + 74dp for the square QR card.
  */
 @Composable
@@ -163,6 +164,9 @@ fun ZenIsland(
     // that layer and the service forwards them through here instead
     // (ACTION_OUTSIDE via FLAG_WATCH_OUTSIDE_TOUCH).
     outsideTapSignal: Int = 0,
+    // Closed accessibility overlays use a small touch window over the
+    // pill while the wide visual window is pass-through.
+    openTapSignal: Int = 0,
 ) {
     var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
     var face by rememberSaveable { mutableStateOf(IslandFace.Wallet) }
@@ -816,6 +820,10 @@ fun ZenIsland(
         }
     }
 
+    LaunchedEffect(openTapSignal) {
+        if (openTapSignal > 0 && !expanded) setExpanded(true)
+    }
+
     // System Back (the Android Escape): close the topmost sheet, or
     // retract the island when no sheet is open. Sheets outrank the
     // island, coin menu outranks everything below it.
@@ -840,18 +848,16 @@ fun ZenIsland(
         }
     }
 
-    // Default dock overlaps the status bar (owner request): the
-    // pill sits flush at the very top, Dynamic-Island style, open
-    // or closed. When EXPANDED it also shifts 28dp left (see the
-    // island offset below) so the battery icon at the right edge
-    // stays visible while network/clock sit behind the island.
-    // The Distance-from-top stepper still overrides the dock when
-    // set. Never negative: Modifier.padding throws on negative
-    // values, so a stored negative offset (old slider range went
-    // to −16dp) crashed the island on the first recomposition —
-    // clamp to 0, i.e. flush over the status bar (owner request:
-    // island above the status bar, not under it).
-    val topPadding = maxOf(0f, prefsTopOffset ?: topOffset?.value ?: 0f).dp
+    // Auto docks flush to the top edge. A TYPE_APPLICATION_OVERLAY
+    // sits below the system status-bar window, so status icons may
+    // draw over the part of the island in that area.
+    val autoTopPadding = IslandPrefs.AUTO_TOP_MIN_DP.dp
+    val explicitTopOffsetDp = prefsTopOffset
+    val topPadding = when {
+        explicitTopOffsetDp != null -> maxOf(0f, explicitTopOffsetDp).dp
+        topOffset != null -> maxOf(0f, topOffset.value).dp
+        else -> autoTopPadding
+    }
 
     // Status bar stays fully visible (owner request: clock and
     // battery always seen). Android has no public API to hide

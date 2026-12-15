@@ -1,9 +1,9 @@
 package com.zen.overlay
 
 import android.content.Context
-import android.content.Intent
-import android.provider.Settings
-import androidx.core.content.ContextCompat
+import android.content.ComponentName
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.view.accessibility.AccessibilityManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -20,7 +20,14 @@ object OverlayController {
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> = _running
 
-    fun canDrawOverlays(context: Context): Boolean = Settings.canDrawOverlays(context)
+    fun isAccessibilityEnabled(context: Context): Boolean {
+        val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        val expected = ComponentName(context, IslandAccessibilityService::class.java)
+        return manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            .any { it.resolveInfo.serviceInfo.let { service ->
+                ComponentName(service.packageName, service.name) == expected
+            } }
+    }
 
     fun isEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
@@ -34,15 +41,16 @@ object OverlayController {
 
     fun start(context: Context) {
         setEnabled(context, true)
-        ContextCompat.startForegroundService(
-            context,
-            Intent(context, OverlayIslandService::class.java),
-        )
+        IslandAccessibilityService.instance?.showIsland()
+    }
+
+    fun requestStart(context: Context) {
+        setEnabled(context, true)
     }
 
     fun stop(context: Context) {
         setEnabled(context, false)
-        context.stopService(Intent(context, OverlayIslandService::class.java))
+        IslandAccessibilityService.instance?.hideIsland()
     }
 
     /** Called by the service, not by UI. */

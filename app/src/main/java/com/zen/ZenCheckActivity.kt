@@ -3,7 +3,6 @@ package com.zen
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import android.provider.Settings
 import com.zen.island.IslandCheckStore
 import com.zen.island.parseCheckText
 import com.zen.overlay.OverlayController
@@ -41,7 +40,7 @@ class ZenCheckActivity : Activity() {
 
             val overlayOn = OverlayController.isEnabled(this) ||
                 OverlayController.running.value
-            if (overlayOn && Settings.canDrawOverlays(this)) {
+            if (overlayOn && OverlayController.isAccessibilityEnabled(this)) {
                 // The already-running overlay island collects the
                 // request live; a cold service composes it on start
                 // and the StateFlow still holds the request.

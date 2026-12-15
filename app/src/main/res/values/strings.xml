@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Zen</string>
+    <string name="accessibility_service_description">Shows the Zen island above the status bar and receives taps on the island. Zen does not read screen content or control other apps.</string>
 </resources>

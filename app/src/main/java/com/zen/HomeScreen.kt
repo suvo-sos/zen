@@ -167,7 +167,7 @@ fun HomeScreen(
                                     color = ZenInk,
                                 )
                                 Text(
-                                    text = "Show the island over other apps",
+                                    text = "Show the island above the status bar and other apps; requires Accessibility access",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = ZenInk.copy(alpha = 0.6f),
                                 )
@@ -919,6 +919,8 @@ private fun IslandSettingsCard() {
     val radius by IslandPrefs.radiusDp.collectAsStateWithLifecycle()
 
     val autoWidth = min(432f, configuration.screenWidthDp - 32f)
+    // Steppers step from the Auto dock at the top screen edge.
+    val autoTopOffset = IslandPrefs.autoTopOffsetDp()
     // Always open (owner request): adjusters visible immediately.
     var expanded by remember { mutableStateOf(true) }
 
@@ -1013,13 +1015,13 @@ private fun IslandSettingsCard() {
                     onMinus = {
                         IslandPrefs.setTopOffset(
                             context,
-                            ((topOffset ?: 0f) - 5f).coerceIn(IslandPrefs.TOP_MIN, IslandPrefs.TOP_MAX),
+                            ((topOffset ?: autoTopOffset) - 5f).coerceIn(IslandPrefs.TOP_MIN, IslandPrefs.TOP_MAX),
                         )
                     },
                     onPlus = {
                         IslandPrefs.setTopOffset(
                             context,
-                            ((topOffset ?: 0f) + 5f).coerceIn(IslandPrefs.TOP_MIN, IslandPrefs.TOP_MAX),
+                            ((topOffset ?: autoTopOffset) + 5f).coerceIn(IslandPrefs.TOP_MIN, IslandPrefs.TOP_MAX),
                         )
                     },
                     onAuto = if (topOffset != null) {

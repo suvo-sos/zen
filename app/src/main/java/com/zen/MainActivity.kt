@@ -1,7 +1,6 @@
 package com.zen
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -105,48 +104,6 @@ internal fun stableStatusBarTopPadding(): Dp {
     return with(density) { maxPx.toDp() }
 }
 
-/**
- * Hides the status bar's network icons system-wide via the
- * `icon_blacklist` secure setting (owner request: clock and
- * battery always visible, network stuff gone). Slot names vary
- * by device; unknown entries are simply ignored by SystemUI.
- * Existing blacklist entries are preserved, except clock/battery
- * which are always un-hidden. Needs WRITE_SECURE_SETTINGS granted
- * once via adb (`pm grant`) — without it the write fails quietly
- * and the status bar is left exactly as it was. Note this affects
- * every app's status bar, not just Zen's.
- */
-internal object StatusBarIcons {
-
-    private val NETWORK_SLOTS = listOf("mobile", "wifi", "volte", "vowifi", "ims")
-
-    fun applyNetworkHidden(context: android.content.Context) {
-        try {
-            val resolver = context.contentResolver
-            val existing = Settings.Secure.getString(resolver, "icon_blacklist")
-            val kept = existing
-                ?.split(',')
-                ?.map { it.trim() }
-                ?.filter { entry ->
-                    entry.isNotEmpty() && entry != "clock" && entry != "battery" &&
-                        entry !in NETWORK_SLOTS
-                }
-                .orEmpty()
-            val merged = (kept + NETWORK_SLOTS).distinct()
-            if (merged.joinToString(",") != existing) {
-                Settings.Secure.putString(
-                    resolver,
-                    "icon_blacklist",
-                    merged.joinToString(","),
-                )
-            }
-        } catch (e: Exception) {
-            // Permission not granted yet (or OEM blocked the read):
-            // leave the status bar untouched.
-        }
-    }
-}
-
 private enum class AppScreen { Wallet, EverywherePrompt, Home }
 
 class MainActivity : ComponentActivity() {
@@ -158,19 +115,9 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
 
-        // Hide the network icons in the status bar (clock/battery
-        // stay). No-ops until WRITE_SECURE_SETTINGS is adb-granted.
-        StatusBarIcons.applyNetworkHidden(this)
-
-        // The island always lives in the overlay window when the
-        // Display-over-apps permission is granted (owner request:
-        // island above the status bar, so network/status labels can
-        // never cover it). The overlay window is the one island on
-        // screen; the in-app copy stands down while it runs. Turning
-        // the Island-everywhere toggle off stops it for this session
-        // only — next launch brings it back. Without the permission
-        // the in-app island takes over as before.
-        if (Settings.canDrawOverlays(this)) {
+        // When the user has enabled Zen's accessibility service, keep
+        // the topmost island active across app launches.
+        if (OverlayController.isAccessibilityEnabled(this)) {
             runCatching { OverlayController.start(this) }
         }
 
@@ -216,9 +163,8 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val context = this@MainActivity
-                // Stand the in-app island down from the FIRST frame
-                // when the overlay will run (permission granted ->
-                // service started in onCreate, above): waiting for
+                // Stand the in-app island down when the accessibility
+                // overlay is enabled: waiting for
                 // the service to report running composed BOTH
                 // islands for a few frames, overlapping offset
                 // copies whose contents spilled outside the pill
@@ -226,7 +172,10 @@ class MainActivity : ComponentActivity() {
                 // it has reported true at least once this process,
                 // so a later stop still hands back to the in-app copy.
                 var overlayRunning by remember {
-                    mutableStateOf(OverlayController.canDrawOverlays(context))
+                    mutableStateOf(
+                        OverlayController.isAccessibilityEnabled(context) &&
+                            OverlayController.isEnabled(context),
+                    )
                 }
                 var overlaySawRunning by remember { mutableStateOf(false) }
                 LaunchedEffect(Unit) {
@@ -239,24 +188,22 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                val overlayPermissionLauncher = rememberLauncherForActivityResult(
+                val accessibilitySettingsLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.StartActivityForResult(),
                 ) {
-                    if (Settings.canDrawOverlays(context)) {
+                    if (OverlayController.isAccessibilityEnabled(context)) {
                         OverlayController.start(context)
                     }
                 }
                 val toggleOverlay: (Boolean) -> Unit = remember(context) {
                     { enabled ->
                         if (enabled) {
-                            if (Settings.canDrawOverlays(context)) {
+                            OverlayController.requestStart(context)
+                            if (OverlayController.isAccessibilityEnabled(context)) {
                                 OverlayController.start(context)
                             } else {
-                                overlayPermissionLauncher.launch(
-                                    Intent(
-                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                        Uri.parse("package:${context.packageName}"),
-                                    ),
+                                accessibilitySettingsLauncher.launch(
+                                    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
                                 )
                             }
                         } else {
@@ -449,7 +396,7 @@ fun EverywherePromptScreen(
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                text = "Show your Zen island over other apps —\nbalance, chart, trades and news,\nalways up top.",
+                text = "Show your Zen island above the status bar and other apps —\nbalance, chart, trades and news,\nalways up top.",
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyMedium,
                 color = ZenInk.copy(alpha = 0.6f),
@@ -462,7 +409,7 @@ fun EverywherePromptScreen(
             ) {
                 listOf(
                     "Tap “Turn on” below",
-                    "Allow “Display over other apps” when Android asks",
+                    "Enable Zen in Android Accessibility settings",
                     "Your island now shows at the top of any app",
                 ).forEachIndexed { index, step ->
                     Row(verticalAlignment = Alignment.CenterVertically) {

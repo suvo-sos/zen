@@ -40,12 +40,12 @@ private data class SpringSpec(val omega: Float, val zeta: Float)
 // Opening and closing are critically damped (no overshoot), and
 // width/height share one spec per direction: mismatched springs
 // made the morph phase-lag and read as a "snake" on device.
-private val OPEN_W = SpringSpec(13.5f, 1.0f)
-private val OPEN_H = SpringSpec(13.5f, 1.0f)
-private val CLOSE_W = SpringSpec(17f, 1.0f)
-private val CLOSE_H = SpringSpec(17f, 1.0f)
-private val OPEN_V = SpringSpec(16.5f, 0.95f)
-private val CLOSE_V = SpringSpec(15.5f, 1.0f)
+private val OPEN_W = SpringSpec(11.5f, 1.0f)
+private val OPEN_H = SpringSpec(11.5f, 1.0f)
+private val CLOSE_W = SpringSpec(12.5f, 1.0f)
+private val CLOSE_H = SpringSpec(12.5f, 1.0f)
+private val OPEN_V = SpringSpec(13f, 1.0f)
+private val CLOSE_V = SpringSpec(12.5f, 1.0f)
 
 private fun integrate(s: Spring, target: Float, h: Float, spec: SpringSpec) {
     s.v += (-spec.omega * spec.omega * (s.x - target) - 2f * spec.zeta * spec.omega * s.v) * h
