@@ -129,6 +129,10 @@ class MainActivity : ComponentActivity() {
         // The wallet launches from this activity when a transfer has
         // to be signed.
         SendController.host = this
+        // Retained for the process lifetime (never cleared in
+        // onDestroy): lets SendController launch its signing
+        // trampoline for overlay sends after this activity died.
+        SendController.appContext = applicationContext
 
         setContent {
             ZenTheme {

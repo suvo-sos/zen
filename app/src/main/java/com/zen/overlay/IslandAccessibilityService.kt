@@ -36,6 +36,7 @@ import com.zen.island.IslandPrefs
 import com.zen.island.MorePrefs
 import com.zen.island.ZenIsland
 import com.zen.ui.theme.ZenTheme
+import com.zen.wallet.SendController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -113,6 +114,11 @@ class IslandAccessibilityService : AccessibilityService(),
             serviceInfo = currentServiceInfo
         }
         instance = this
+        // Signing from the overlay needs an activity: with
+        // MainActivity gone, SendController launches its
+        // transparent SigningHostActivity trampoline via this
+        // context instead of failing "Open Zen to sign…".
+        SendController.appContext = applicationContext
         IslandPrefs.load(this)
         MorePrefs.load(this)
         AlertStore.load(this)

@@ -1,10 +1,15 @@
 package com.zen.wallet
 
+import android.content.Context
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import com.funkatronics.encoders.Base58
 import com.solanamobile.seekerconnect.SeekerConnectException
+import com.zen.SigningHostActivity
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.IOException
 import java.math.BigInteger
@@ -28,6 +33,52 @@ object SendController {
 
     /** The activity used to launch the wallet. Set by MainActivity. */
     var host: ComponentActivity? = null
+
+    /**
+     * Application context for launching the signing trampoline
+     * when [host] is gone. Set by MainActivity and by the overlay
+     * service; deliberately never cleared — it is the application
+     * context, so retaining it for the process lifetime (the
+     * overlay case: activity destroyed, service alive) is safe.
+     */
+    var appContext: Context? = null
+
+    private var signingHostDeferred: CompletableDeferred<ComponentActivity>? = null
+
+    /** Delivers the trampoline activity to [awaitSigningHost]. */
+    internal fun deliverSigningHost(activity: ComponentActivity) {
+        signingHostDeferred?.complete(activity)
+    }
+
+    /**
+     * The activity to sign from: MainActivity when alive, else a
+     * freshly launched [SigningHostActivity] (owner report:
+     * sending from the floating island after Zen's activity was
+     * closed failed with "Open Zen to sign this transfer.").
+     * The trampoline is finished by [execute] once signing
+     * returns. Throws that same message only when no activity
+     * can be provided at all.
+     */
+    private suspend fun awaitSigningHost(): ComponentActivity {
+        host?.takeIf { !it.isFinishing && !it.isDestroyed }?.let { return it }
+        val context = appContext
+            ?: throw IllegalStateException("Open Zen to sign this transfer.")
+        val deferred = CompletableDeferred<ComponentActivity>()
+        signingHostDeferred = deferred
+        try {
+            context.startActivity(
+                Intent(context, SigningHostActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (e: Exception) {
+            if (signingHostDeferred === deferred) signingHostDeferred = null
+            throw IllegalStateException("Open Zen to sign this transfer.", e)
+        }
+        val activity = withTimeoutOrNull(15_000) { deferred.await() }
+        if (signingHostDeferred === deferred) signingHostDeferred = null
+        return activity?.takeIf { !it.isFinishing && !it.isDestroyed }
+            ?: throw IllegalStateException("Open Zen to sign this transfer.")
+    }
 
     /**
      * Registered by the view model so the wallet client stays private
@@ -67,8 +118,7 @@ object SendController {
      * transaction. Returns the cluster signature.
      */
     private suspend fun execute(transaction: ByteArray, network: SolanaNetwork): String {
-        val activity = host
-            ?: throw IllegalStateException("Open Zen to sign this transfer.")
+        val activity = awaitSigningHost()
         val signer = submit
             ?: throw IllegalStateException("Wallet is not ready yet.")
 
@@ -93,6 +143,11 @@ object SendController {
             signer(activity, listOf(transaction))
         } catch (e: SeekerConnectException) {
             throw IllegalStateException(declineMessage(e, network), e)
+        } finally {
+            // The trampoline's job is done either way: finish it
+            // so the user lands back in the app the island was
+            // floating over. MainActivity is never finished here.
+            if (activity is SigningHostActivity) activity.finish()
         }
         val signedTransaction = signedPayloads.firstOrNull()
             ?: throw IllegalStateException("The wallet returned no signed transaction.")

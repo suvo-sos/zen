@@ -65,6 +65,16 @@
             android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- Signing host trampoline for overlay sends; see
+             SigningHostActivity. Deliberately NOT noHistory: the
+             wallet prompt covers it while signing runs in its
+             lifecycleScope. -->
+        <activity
+            android:name=".SigningHostActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".overlay.IslandAccessibilityService"
             android:exported="true"
