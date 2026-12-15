@@ -77,6 +77,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zen.R
 import com.zen.wallet.NetworkPrefs
 import com.zen.wallet.SolanaNetwork
+import com.zen.wallet.WalletPromptStore
 import com.zen.wallet.SolPrice
 import com.zen.wallet.SolanaBalance
 import com.zen.wallet.WalletSession
@@ -112,24 +113,6 @@ private sealed interface RotateItem {
     data object Trade : RotateItem
 }
 
-/**
- * SOL amount for the small closed pill: truncated (floor), not
- * rounded, to a short form — 39.998888 SOL shows as "39.9 SOL"
- * instead of the full-precision string getting cut off (owner
- * report). Precision steps down as the amount grows.
- */
-private fun formatCompactSol(lamports: Long): String {
-    val sol = java.math.BigDecimal.valueOf(lamports).movePointLeft(9)
-    val scale = when {
-        sol >= java.math.BigDecimal.TEN -> 1
-        sol >= java.math.BigDecimal.ONE -> 2
-        sol >= java.math.BigDecimal("0.01") -> 4
-        else -> 6
-    }
-    return sol.setScale(scale, java.math.RoundingMode.FLOOR)
-        .stripTrailingZeros().toPlainString() + " SOL"
-}
-
 private val Green = Color(0xFF30D158)
 private val Red = Color(0xFFFF453A)
 private val White = Color.White
@@ -159,6 +142,12 @@ fun ZenIsland(
     // The overlay window must be focusable while a text field is on
     // screen (the scanner's paste field, the sheet's amount field).
     onFocusNeeded: (Boolean) -> Unit = {},
+    // The connected wallet's signing prompt is in front of Zen
+    // (see WalletPromptStore). The overlay host hides its window
+    // (pass-through, no tap window) while this is true, so the
+    // wallet screen stays clickable; in-app the activity is
+    // behind the wallet anyway and the root just fades out.
+    onWalletPrompt: (Boolean) -> Unit = {},
     // Outside taps reported by the host window. In-app the full-screen
     // outside-tap layer below handles these itself; in the overlay the
     // window is tight around the island, so outside taps never reach
@@ -224,6 +213,13 @@ fun ZenIsland(
     var sendTokenBalance by remember { mutableStateOf<Long?>(null) }
     val anySheetOpen = sendOpen || coinPickerOpen || coinMenuCoin != null ||
         alertsOpen || moreOpen || topicsOpen
+    // Wallet signing prompt in front of Zen: the whole island +
+    // sheet hide while it is up (owner flaw report: with the
+    // everywhere overlay on, the bottom sheet never hid, covered
+    // Phantom's buttons and swallowed its taps). Everything stays
+    // composed underneath — only the root alpha drops — so Send
+    // sheet state and its awaiting submit coroutine survive.
+    val walletPromptActive by WalletPromptStore.active.collectAsStateWithLifecycle()
 
     // One popup sheet at a time (the coin menu sits over the picker
     // by design): if two ever open together, the later-opening,
@@ -809,8 +805,17 @@ fun ZenIsland(
         }
     }
 
-    LaunchedEffect(face, sendOpen, coinPickerOpen, alertsOpen, moreOpen, topicsOpen) {
-        onFocusNeeded(face == IslandFace.Scan || anySheetOpen)
+    LaunchedEffect(
+        face, sendOpen, coinPickerOpen, alertsOpen, moreOpen, topicsOpen,
+        walletPromptActive,
+    ) {
+        onFocusNeeded(
+            !walletPromptActive && (face == IslandFace.Scan || anySheetOpen),
+        )
+    }
+
+    LaunchedEffect(walletPromptActive) {
+        onWalletPrompt(walletPromptActive)
     }
 
     // Overlay outside taps (see outsideTapSignal): same rules as the
@@ -873,7 +878,13 @@ fun ZenIsland(
 
     val freshBalanceNow = freshBalance.lamports
 
-    Box(modifier.fillMaxSize()) {
+    // Alpha 0 while the wallet prompt is up: fully hidden, still
+    // composed (see walletPromptActive above).
+    Box(
+        modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = if (walletPromptActive) 0f else 1f },
+    ) {
         // Tap anywhere outside to retract, like the page behind the
         // island in the HTML. Only present while expanded, so the
         // collapsed island never steals touches from the app.
@@ -908,70 +919,6 @@ fun ZenIsland(
             )
         }
 
-        // The Send sheet (with its own dim) sits under the island. It
-        // opens only after the scanner handed back a recipient.
-        val detailState by WalletDetailStore.state.collectAsStateWithLifecycle()
-        val loadedSafety = (detailState as? WalletDetailState.Loaded)?.safety
-        val safetyMatchesScan = loadedSafety != null &&
-            (detailState as WalletDetailState.Loaded).wallet.address ==
-                scannedRecipient?.address
-        LaunchedEffect(sendCoin, sendOpen, connectedAddress, network) {
-            val owner = connectedAddress
-            sendTokenBalance = if (owner != null && sendCoin.symbol != "SOL") {
-                val mint = sendMint(sendCoin.symbol)
-                mint?.let {
-                    com.zen.wallet.SendController.tokenBalanceBaseUnits(
-                        network, owner, it,
-                    )
-                }
-            } else {
-                null
-            }
-        }
-
-        SendSheet(
-            visible = sendOpen,
-            sendCoin = sendCoin,
-            tokenBalanceBaseUnits = sendTokenBalance,
-            onCoinClick = {
-                pickerTarget = "send"
-                pickerCoins = effectiveSendCoins()
-                pickerTitle = "Choose coin to send"
-                pickerDirect = true
-                pickerSelectedId = sendCoin.id
-                coinPickerOpen = true
-            },
-            safety = if (safetyMatchesScan) loadedSafety else null,
-            safetyChecking = detailState is WalletDetailState.Loading,
-            onSafetyClick = { sendOpen = false },
-            network = network,
-            recipient = scannedRecipient,
-            balanceLamports = freshBalanceNow,
-            solUsd = solUsd,
-            islandCenterY = topPadding + 19.dp,
-            onSendingStart = { setExpanded(false) },
-            onClose = {
-                sendOpen = false
-                if (sentFace != null) sentTimerArmed = true
-            },
-            onSent = { receipt ->
-                sentFace = receipt
-                lastTrade = receipt
-                if (NotificationPrefs.trades.value) {
-                    postZenNotification(
-                        islandContext,
-                        1002,
-                        "Trade sent",
-                        "-" + receipt.amountText + " · " + receipt.address,
-                    )
-                }
-            },
-            onDone = { receipt ->
-                sentFace = receipt
-                lastTrade = receipt
-                sentTimerArmed = true
-            },
-        )
 
         // The island stays perfectly steady while sheets open and
         // close — no press squish (it read as the island moving
@@ -1030,11 +977,7 @@ fun ZenIsland(
                         coinSymbol = effectiveCompactCoin.symbol,
                         coinName = effectiveCompactCoin.name,
                         coinTicker = effectiveCompactTicker,
-                        balanceSolText = if (hideBalance) {
-                            "••••••"
-                        } else {
-                            freshBalance.lamports?.let { formatCompactSol(it) } ?: "—"
-                        },
+                        walletName = walletName,
                         balanceUsdText = if (hideBalance) {
                             "••••••"
                         } else {
@@ -1400,11 +1343,84 @@ fun ZenIsland(
                 }
             }
         }
+        // The Send sheet (with its own dim). Composed after the
+        // island box, with the other bottom popups (owner request,
+        // flaw report): below the island its recipient row and
+        // amount field slid under the expanded island while the
+        // keyboard lifted the sheet, so amounts were typed blind.
+        // Above the island the flying coins simply draw over the
+        // retracted pill as they land in it. It opens only after
+        // the scanner handed back a recipient. Diverges from the
+        // HTML, where the sheet also sits under the island.
+        val detailState by WalletDetailStore.state.collectAsStateWithLifecycle()
+        val loadedSafety = (detailState as? WalletDetailState.Loaded)?.safety
+        val safetyMatchesScan = loadedSafety != null &&
+            (detailState as WalletDetailState.Loaded).wallet.address ==
+                scannedRecipient?.address
+        LaunchedEffect(sendCoin, sendOpen, connectedAddress, network) {
+            val owner = connectedAddress
+            sendTokenBalance = if (owner != null && sendCoin.symbol != "SOL") {
+                val mint = sendMint(sendCoin.symbol)
+                mint?.let {
+                    com.zen.wallet.SendController.tokenBalanceBaseUnits(
+                        network, owner, it,
+                    )
+                }
+            } else {
+                null
+            }
+        }
+
+        SendSheet(
+            visible = sendOpen,
+            sendCoin = sendCoin,
+            tokenBalanceBaseUnits = sendTokenBalance,
+            onCoinClick = {
+                pickerTarget = "send"
+                pickerCoins = effectiveSendCoins()
+                pickerTitle = "Choose coin to send"
+                pickerDirect = true
+                pickerSelectedId = sendCoin.id
+                coinPickerOpen = true
+            },
+            safety = if (safetyMatchesScan) loadedSafety else null,
+            safetyChecking = detailState is WalletDetailState.Loading,
+            onSafetyClick = { sendOpen = false },
+            network = network,
+            recipient = scannedRecipient,
+            balanceLamports = freshBalanceNow,
+            solUsd = solUsd,
+            islandCenterY = topPadding + 19.dp,
+            onSendingStart = { setExpanded(false) },
+            onClose = {
+                sendOpen = false
+                if (sentFace != null) sentTimerArmed = true
+            },
+            onSent = { receipt ->
+                sentFace = receipt
+                lastTrade = receipt
+                if (NotificationPrefs.trades.value) {
+                    postZenNotification(
+                        islandContext,
+                        1002,
+                        "Trade sent",
+                        "-" + receipt.amountText + " · " + receipt.address,
+                    )
+                }
+            },
+            onDone = { receipt ->
+                sentFace = receipt
+                lastTrade = receipt
+                sentTimerArmed = true
+            },
+        )
+
 
         // Bottom popups draw ABOVE the island (owner request):
         // composed after the island box so no sheet title or
         // content is ever covered by the island.
-        // Picker, coin menu, alerts, More and news-topics sheets.
+        // Send sheet (above), picker, coin menu, alerts, More and
+        // news-topics sheets.
         CoinPickerSheet(
             visible = coinPickerOpen && coinMenuCoin == null,
             title = pickerTitle,
@@ -1693,8 +1709,8 @@ internal fun CompactFace(
     coinSymbol: String = "SOL",
     coinName: String = "Solana",
     coinTicker: MarketData.Ticker? = null,
-    balanceSolText: String = "—",
     balanceUsdText: String = "—",
+    walletName: String = "",
     solChangePct: Double? = null,
     clockMillis: Long = 0L,
     nextAlertText: String? = null,
@@ -1728,10 +1744,14 @@ internal fun CompactFace(
             bottom = coinChangeText,
             bottomPositive = coinTicker?.let { it.changePct >= 0 },
         )
+        // Balance mode (owner request): no wallet icon and no SOL
+        // amount on the left — the wallet name in very small text
+        // instead; the dollar total (smaller, see the right stack)
+        // over the tiny day-change chip carries the balance.
         ClosedMode.Balance -> CompactContent(
-            iconRes = R.drawable.ic_wallet,
+            iconRes = null,
             useCoinBadge = false,
-            code = balanceSolText,
+            code = walletName.ifBlank { "Wallet" },
             top = balanceUsdText,
             bottom = solChangePct?.let {
                 (if (it >= 0) "+" else "") +
@@ -1871,11 +1891,33 @@ internal fun CompactFace(
                     )
                 }
             }
-            Spacer(Modifier.width(7.dp))
-            // Adaptive size: long amounts (e.g. SOL balance text)
-            // shrink instead of ellipsizing. RollingText so a
-            // changing balance amount counts like the prices do;
-            // plain words (SOL/Trade/Alerts) render unchanged.
+            if (content.useCoinBadge || content.iconRes != null) {
+                Spacer(Modifier.width(7.dp))
+            }
+            if (mode == ClosedMode.Balance) {
+                // Wallet name in very small text, no icon (owner
+                // request); same 62% white as the expanded face's
+                // name, capped so a long name cannot squeeze the
+                // dollar total off the pill.
+                Text(
+                    text = content.code,
+                    color = White.copy(alpha = 0.62f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(
+                        fontFamily = IslandSans,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 8.5.sp,
+                        lineHeight = 8.5.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
+                    modifier = Modifier.widthIn(max = 104.dp),
+                )
+            } else {
+            // Adaptive size: long amounts shrink instead of
+            // ellipsizing. RollingText so a changing amount counts
+            // like the prices do; plain words (SOL/Trade/Alerts)
+            // render unchanged.
             val codeFontSize = when {
                 content.code.length <= 6 -> 13.5.sp
                 content.code.length <= 9 -> 12.5.sp
@@ -1897,6 +1939,7 @@ internal fun CompactFace(
                 ),
                 modifier = Modifier.widthIn(min = 52.dp),
             )
+            }
         }
 
         Spacer(Modifier.width(8.dp))
@@ -1910,8 +1953,16 @@ internal fun CompactFace(
         // instead of the chip floating centred under the price.
         Column(horizontalAlignment = Alignment.End) {
             // Adaptive amount size: longer amounts shrink in steps
-            // instead of ellipsizing on the closed pill.
-            val topFontSize = when {
+            // instead of ellipsizing on the closed pill. Balance
+            // mode's dollar total runs smaller (owner request).
+            val topFontSize = if (mode == ClosedMode.Balance) {
+                when {
+                    content.top.length <= 7 -> 11.sp
+                    content.top.length <= 9 -> 10.5.sp
+                    content.top.length <= 11 -> 10.sp
+                    else -> 9.sp
+                }
+            } else when {
                 content.top.length <= 7 -> 12.5.sp
                 content.top.length <= 9 -> 11.5.sp
                 content.top.length <= 11 -> 11.sp

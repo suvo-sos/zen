@@ -14,8 +14,9 @@ import kotlinx.coroutines.withContext
 /**
  * User-adjustable island geometry from the front page: distance
  * from the top, side offset, expanded width, overall size scale,
- * and corner radius. Null means "automatic" (the HTML defaults:
- * docked at the screen top edge, width min(432, screen−32), scale 1).
+ * and corner radius. Null means "automatic" (width
+ * min(432, screen−32), scale 1, top dock 5dp from the top edge —
+ * the owner's default).
  * Persisted with apply() (see edit() below) so adjusting never
  * blocks the main thread on disk.
  */
@@ -31,10 +32,10 @@ internal object IslandPrefs {
     // ZenIsland, which throws on negative padding — the
     // Distance-from-top minus crash. Explicit values are an
     // absolute distance from the screen top; Auto (null) docks
-    // flush with the top edge.
+    // 5dp below the top edge (owner default).
     const val TOP_MIN = 0f
     const val TOP_MAX = 80f
-    const val AUTO_TOP_MIN_DP = 0f
+    const val AUTO_TOP_MIN_DP = 5f
     const val SIDE_MIN = -80f
     const val SIDE_MAX = 80f
     const val RADIUS_MIN = 22f
@@ -67,7 +68,7 @@ internal object IslandPrefs {
 
     private var loaded = false
 
-    /** Auto top dock (Distance-from-top = Auto): flush with screen top. */
+    /** Auto top dock (Distance-from-top = Auto): 5dp from the top. */
     fun autoTopOffsetDp(): Float = AUTO_TOP_MIN_DP
 
     fun load(context: Context) {

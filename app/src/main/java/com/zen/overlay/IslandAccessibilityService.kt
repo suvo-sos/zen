@@ -67,6 +67,13 @@ class IslandAccessibilityService : AccessibilityService(),
     private var targetWidthDp = COMPACT_W_DP
     private var targetHeightDp = COMPACT_H_DP
     private var mainTouchable = false
+    // True while the connected wallet's signing prompt is in
+    // front of Zen: window pass-through and invisible until it
+    // returns (see setWalletPromptHidden).
+    private var walletHidden = false
+    // Last focusable state the island asked for, re-applied when
+    // the wallet prompt ends and the window becomes visible again.
+    private var lastFocusNeeded = false
 
     // Incremented on every ACTION_OUTSIDE the expanded window watches.
     private var outsideTapSignal by mutableIntStateOf(0)
@@ -184,6 +191,9 @@ class IslandAccessibilityService : AccessibilityService(),
 
         root = view
         params = p
+        // Fresh window: if a prompt is still up, ZenIsland's
+        // walletPrompt effect re-hides it on first composition.
+        walletHidden = false
         try {
             windowManager.addView(view, p)
             OverlayController.onServiceStarted()
@@ -206,6 +216,7 @@ class IslandAccessibilityService : AccessibilityService(),
         }
         root = null
         params = null
+        walletHidden = false
         OverlayController.onServiceStopped()
     }
 
@@ -235,6 +246,7 @@ class IslandAccessibilityService : AccessibilityService(),
                 showCompactTapWindow()
             },
             onFocusNeeded = ::setFocusable,
+            onWalletPrompt = ::setWalletPromptHidden,
             outsideTapSignal = outsideTapSignal,
         )
     }
@@ -274,6 +286,11 @@ class IslandAccessibilityService : AccessibilityService(),
     private val openTapSignal = androidx.compose.runtime.mutableIntStateOf(0)
 
     private fun setMainTouchable(touchable: Boolean) {
+        // While the wallet prompt is up the window stays
+        // pass-through no matter what the island reports (its
+        // close-settle path also runs: sending retracts to the
+        // pill behind the prompt).
+        if (walletHidden && touchable) return
         if (mainTouchable == touchable) return
         mainTouchable = touchable
         val view = root ?: return
@@ -293,7 +310,7 @@ class IslandAccessibilityService : AccessibilityService(),
     }
 
     private fun showCompactTapWindow() {
-        if (compactTapView != null || root == null) return
+        if (compactTapView != null || root == null || walletHidden) return
         val density = resources.displayMetrics.density
         val tapParams = WindowManager.LayoutParams(
             widthPx(targetWidthDp, density),
@@ -353,7 +370,38 @@ class IslandAccessibilityService : AccessibilityService(),
         compactTapParams = null
     }
 
+    /**
+     * The wallet's signing prompt (Phantom for the owner) is in
+     * front of Zen. Hide completely: invisible window, no touches
+     * (FLAG_NOT_TOUCHABLE via setMainTouchable(false)), no compact
+     * tap window — every tap reaches the wallet, whose bottom
+     * buttons the Send sheet used to cover (owner flaw report).
+     * Restored from the current target size + last focus request
+     * when the prompt returns; ZenIsland also re-reports focus on
+     * the toggle, so the final state is the island's either way.
+     */
+    private fun setWalletPromptHidden(hidden: Boolean) {
+        if (walletHidden == hidden) return
+        walletHidden = hidden
+        val view = root ?: return
+        if (hidden) {
+            removeCompactTapWindow()
+            setMainTouchable(false)
+            view.alpha = 0f
+        } else {
+            view.alpha = 1f
+            if (targetHeightDp > compactHeightDp() + 1f) {
+                setMainTouchable(true)
+            } else {
+                setMainTouchable(false)
+                showCompactTapWindow()
+            }
+            setFocusable(lastFocusNeeded)
+        }
+    }
+
     private fun setFocusable(on: Boolean) {
+        lastFocusNeeded = on
         if (focusable == on) return
         focusable = on
         val view = root ?: return

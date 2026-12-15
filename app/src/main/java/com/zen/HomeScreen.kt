@@ -420,11 +420,34 @@ private fun HeroWalletCard(
                     ),
                 )
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onDisconnect, enabled = !state.isLoading) {
+                // Disconnect pill (owner request): small text +
+                // icon on a background matching the address pill
+                // above — the plain word used to wrap
+                // ("Disconnec t") beside the SOL amount.
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .clickable(enabled = !state.isLoading) { onDisconnect() }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_disconnect),
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
                     Text(
                         text = "Disconnect",
-                        color = Color.White.copy(alpha = 0.7f),
-                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.85f),
+                        style = TextStyle(
+                            fontFamily = IslandSans,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            lineHeight = 11.sp,
+                        ),
                     )
                 }
             }
@@ -925,7 +948,7 @@ private fun IslandSettingsCard() {
     val radius by IslandPrefs.radiusDp.collectAsStateWithLifecycle()
 
     val autoWidth = min(432f, configuration.screenWidthDp - 32f)
-    // Steppers step from the Auto dock at the top screen edge.
+    // Steppers step from the Auto dock (5dp from the top).
     val autoTopOffset = IslandPrefs.autoTopOffsetDp()
     // Always open (owner request): adjusters visible immediately.
     var expanded by remember { mutableStateOf(true) }
@@ -1014,6 +1037,8 @@ private fun IslandSettingsCard() {
             // synchronous prefs commit + full island recomposition
             // on every movement tick while the island moved live.
             // Steppers tap once per change instead — no drag path.
+            // Each tap moves 1dp (0.01× for the scale rows), not
+            // the old 5dp/10dp/0.05× jumps (owner request).
             Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 GeometryStepper(
                     label = "Distance from top",
@@ -1021,13 +1046,13 @@ private fun IslandSettingsCard() {
                     onMinus = {
                         IslandPrefs.setTopOffset(
                             context,
-                            ((topOffset ?: autoTopOffset) - 5f).coerceIn(IslandPrefs.TOP_MIN, IslandPrefs.TOP_MAX),
+                            ((topOffset ?: autoTopOffset) - 1f).coerceIn(IslandPrefs.TOP_MIN, IslandPrefs.TOP_MAX),
                         )
                     },
                     onPlus = {
                         IslandPrefs.setTopOffset(
                             context,
-                            ((topOffset ?: autoTopOffset) + 5f).coerceIn(IslandPrefs.TOP_MIN, IslandPrefs.TOP_MAX),
+                            ((topOffset ?: autoTopOffset) + 1f).coerceIn(IslandPrefs.TOP_MIN, IslandPrefs.TOP_MAX),
                         )
                     },
                     onAuto = if (topOffset != null) {
@@ -1047,13 +1072,13 @@ private fun IslandSettingsCard() {
                     onMinus = {
                         IslandPrefs.setXOffset(
                             context,
-                            (xOffset - 5f).coerceIn(IslandPrefs.SIDE_MIN, IslandPrefs.SIDE_MAX),
+                            (xOffset - 1f).coerceIn(IslandPrefs.SIDE_MIN, IslandPrefs.SIDE_MAX),
                         )
                     },
                     onPlus = {
                         IslandPrefs.setXOffset(
                             context,
-                            (xOffset + 5f).coerceIn(IslandPrefs.SIDE_MIN, IslandPrefs.SIDE_MAX),
+                            (xOffset + 1f).coerceIn(IslandPrefs.SIDE_MIN, IslandPrefs.SIDE_MAX),
                         )
                     },
                 )
@@ -1064,13 +1089,13 @@ private fun IslandSettingsCard() {
                     onMinus = {
                         IslandPrefs.setWidth(
                             context,
-                            ((width ?: autoWidth) - 10f).coerceIn(IslandPrefs.WIDTH_MIN, IslandPrefs.WIDTH_MAX),
+                            ((width ?: autoWidth) - 1f).coerceIn(IslandPrefs.WIDTH_MIN, IslandPrefs.WIDTH_MAX),
                         )
                     },
                     onPlus = {
                         IslandPrefs.setWidth(
                             context,
-                            ((width ?: autoWidth) + 10f).coerceIn(IslandPrefs.WIDTH_MIN, IslandPrefs.WIDTH_MAX),
+                            ((width ?: autoWidth) + 1f).coerceIn(IslandPrefs.WIDTH_MIN, IslandPrefs.WIDTH_MAX),
                         )
                     },
                     onAuto = if (width != null) {
@@ -1086,13 +1111,13 @@ private fun IslandSettingsCard() {
                     onMinus = {
                         IslandPrefs.setHeightScale(
                             context,
-                            (heightScale - 0.05f).coerceIn(IslandPrefs.HEIGHT_MIN, IslandPrefs.HEIGHT_MAX),
+                            (heightScale - 0.01f).coerceIn(IslandPrefs.HEIGHT_MIN, IslandPrefs.HEIGHT_MAX),
                         )
                     },
                     onPlus = {
                         IslandPrefs.setHeightScale(
                             context,
-                            (heightScale + 0.05f).coerceIn(IslandPrefs.HEIGHT_MIN, IslandPrefs.HEIGHT_MAX),
+                            (heightScale + 0.01f).coerceIn(IslandPrefs.HEIGHT_MIN, IslandPrefs.HEIGHT_MAX),
                         )
                     },
                 )
@@ -1103,13 +1128,13 @@ private fun IslandSettingsCard() {
                     onMinus = {
                         IslandPrefs.setScale(
                             context,
-                            (scale - 0.05f).coerceIn(IslandPrefs.SCALE_MIN, IslandPrefs.SCALE_MAX),
+                            (scale - 0.01f).coerceIn(IslandPrefs.SCALE_MIN, IslandPrefs.SCALE_MAX),
                         )
                     },
                     onPlus = {
                         IslandPrefs.setScale(
                             context,
-                            (scale + 0.05f).coerceIn(IslandPrefs.SCALE_MIN, IslandPrefs.SCALE_MAX),
+                            (scale + 0.01f).coerceIn(IslandPrefs.SCALE_MIN, IslandPrefs.SCALE_MAX),
                         )
                     },
                 )
@@ -1120,13 +1145,13 @@ private fun IslandSettingsCard() {
                     onMinus = {
                         IslandPrefs.setRadius(
                             context,
-                            ((radius ?: 32f) - 2f).coerceIn(IslandPrefs.RADIUS_MIN, IslandPrefs.RADIUS_MAX),
+                            ((radius ?: 32f) - 1f).coerceIn(IslandPrefs.RADIUS_MIN, IslandPrefs.RADIUS_MAX),
                         )
                     },
                     onPlus = {
                         IslandPrefs.setRadius(
                             context,
-                            ((radius ?: 32f) + 2f).coerceIn(IslandPrefs.RADIUS_MIN, IslandPrefs.RADIUS_MAX),
+                            ((radius ?: 32f) + 1f).coerceIn(IslandPrefs.RADIUS_MIN, IslandPrefs.RADIUS_MAX),
                         )
                     },
                     onAuto = if (radius != null) {

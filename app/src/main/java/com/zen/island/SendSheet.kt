@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,10 +27,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -609,6 +612,8 @@ internal fun SendSheet(
                 } else {
                     StageContent(
                         stage = stage,
+                        coinSymbol = sendCoin.symbol,
+                        coinName = sendCoin.name,
                         detail = detailText,
                         confirming = confirming,
                         checkPop = checkPop.value,
@@ -643,6 +648,8 @@ internal fun SendSheet(
             FlyingCoins(
                 start = badgeCenter,
                 endY = with(density) { islandCenterY.toPx() },
+                coinSymbol = sendCoin.symbol,
+                coinName = sendCoin.name,
             )
         }
     }
@@ -724,58 +731,64 @@ private fun FormContent(
                     ),
                 )
             }
-        }
 
-        // Wallet safety verdict for this recipient, from the same
-        // check the detail face shows. Tapping it puts the sheet
-        // away and shows the full check.
-        if (safetyChecking || safety != null) {
-            val toneColor = when (safety?.tone) {
-                "good" -> Color(0xFF7EE2A0)
-                "warn" -> Color(0xFFFFD60A)
-                "bad" -> Color(0xFFFF8A80)
-                else -> Color(0xFF8FDCFF)
-            }
-            val safetyText = when {
-                safety == null -> "Checking this wallet\u2026"
-                else -> {
-                    val warnText = when {
-                        safety.tone == "bad" -> " \u00B7 check carefully"
-                        safety.verdict == "Very New" ||
-                            safety.verdict == "Weak signals" ||
-                            safety.verdict == "Empty" -> " \u00B7 check before sending"
-                        else -> ""
-                    }
-                    safety.verdict + " \u00B7 " + safety.score + "/100" + warnText
+            // Wallet safety verdict for this recipient, from the same
+            // check the detail face shows, as a chip on the right
+            // side of the recipient row (owner request: it used to
+            // be its own row below, shield before the label).
+            // Tapping it puts the sheet away and shows the full check.
+            if (safetyChecking || safety != null) {
+                val toneColor = when (safety?.tone) {
+                    "good" -> Color(0xFF7EE2A0)
+                    "warn" -> Color(0xFFFFD60A)
+                    "bad" -> Color(0xFFFF8A80)
+                    else -> Color(0xFF8FDCFF)
                 }
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp, start = 2.dp, end = 2.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { onSafetyClick() }
-                    .padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_shield),
-                    contentDescription = null,
-                    tint = toneColor,
-                    modifier = Modifier.size(30.dp),
-                )
-                Spacer(Modifier.width(14.dp))
-                Text(
-                    text = safetyText,
-                    color = toneColor,
-                    style = TextStyle(
-                        fontFamily = IslandSans,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.5.sp,
-                    ),
-                )
+                val safetyText = when {
+                    safety == null -> "Checking\u2026"
+                    else -> {
+                        val warnText = when {
+                            safety.tone == "bad" -> " \u00B7 check carefully"
+                            safety.verdict == "Very New" ||
+                                safety.verdict == "Weak signals" ||
+                                safety.verdict == "Empty" -> " \u00B7 check before sending"
+                            else -> ""
+                        }
+                        safety.verdict + " \u00B7 " + safety.score + "/100" + warnText
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(toneColor.copy(alpha = 0.14f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { onSafetyClick() }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_shield),
+                        contentDescription = null,
+                        tint = toneColor,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = safetyText,
+                        color = toneColor,
+                        maxLines = 2,
+                        style = TextStyle(
+                            fontFamily = IslandSans,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                            lineHeight = 15.sp,
+                        ),
+                        modifier = Modifier.widthIn(max = 168.dp),
+                    )
+                }
             }
         }
 
@@ -1019,6 +1032,8 @@ private fun CoinPill(symbol: String, name: String, onClick: () -> Unit) {
 @Composable
 private fun StageContent(
     stage: SendStage,
+    coinSymbol: String,
+    coinName: String,
     detail: String,
     confirming: Boolean,
     checkPop: Float,
@@ -1049,7 +1064,10 @@ private fun StageContent(
     ) {
         Box(
             modifier = Modifier
-                .size(76.dp)
+                // Bigger disc while sending (owner request: the
+                // coins need to be big when sending); the Sent
+                // check keeps the HTML's 76dp.
+                .size(if (stage == SendStage.Sending) 92.dp else 76.dp)
                 .onGloballyPositioned { coords ->
                     val pos = coords.positionInRoot()
                     onBadgeCenter(
@@ -1099,7 +1117,10 @@ private fun StageContent(
                         .background(SheetWhite.copy(alpha = 0.08f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    NetworkLogo("Solana", Modifier.fillMaxSize())
+                    // The real logo of the coin being sent (owner
+                    // request), not a hardcoded Solana mark; the
+                    // drawn fallback shows only until it downloads.
+                    CoinBadge(coinSymbol, coinName, 92.dp)
                 }
             }
 
@@ -1239,38 +1260,43 @@ private fun Burst(progress: Float) {
 
 /**
  * The coins flowing up from the sheet into the retracted pill, in a
- * river wave: left, right, left, right.
+ * river wave: left, right, left, right. Each coin is the real logo
+ * of the coin being sent (owner request: big coins, real logo),
+ * via [CoinBadge]; the drawn mark shows only until the logo has
+ * downloaded. Diverges from the HTML's drawn discs.
  */
 @Composable
-private fun FlyingCoins(start: Offset, endY: Float) {
+private fun FlyingCoins(start: Offset, endY: Float, coinSymbol: String, coinName: String) {
     val journey = remember { Animatable(0f) }
     LaunchedEffect(start, endY) {
         journey.snapTo(0f)
         journey.animateTo(1f, tween(durationMillis = 1_100, easing = LinearEasing))
     }
-    Canvas(Modifier.fillMaxSize()) {
-        val end = Offset(size.width / 2f, endY)
-        val amp = min(80f * density, size.width * 0.22f)
+    val density = LocalDensity.current
+    val startXDp = with(density) { start.x.toDp().value }
+    val startYDp = with(density) { start.y.toDp().value }
+    val endYDp = with(density) { endY.toDp().value }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val endXDp = maxWidth.value / 2f
+        val ampDp = min(80f, maxWidth.value * 0.22f)
         for (i in 0 until 9) {
             val lag = i * 0.045f
             val p = ((journey.value - lag) / 0.64f).coerceIn(0f, 1f)
             if (p <= 0f || p >= 1f) continue
             val side = if (i % 2 == 0) 1f else -1f
             val wave = sin(p * Math.PI).toFloat()
-            val x = start.x + (end.x - start.x) * p + wave * amp * side
-            val y = start.y + (end.y - start.y) * p - wave * amp * 0.35f
-            val radius = 11f * density * (1f - p * 0.45f)
-            drawCircle(color = Color(0xFF141414), radius = radius, center = Offset(x, y))
-            drawCircle(
-                color = Color(0xFF9945FF),
-                radius = radius * 0.55f,
-                center = Offset(x - radius * 0.2f, y),
-            )
-            drawCircle(
-                color = Color(0xFF14F195),
-                radius = radius * 0.45f,
-                center = Offset(x + radius * 0.25f, y),
-            )
+            val x = startXDp + (endXDp - startXDp) * p + wave * ampDp * side
+            val y = startYDp + (endYDp - startYDp) * p - wave * ampDp * 0.35f
+            // Big logo coins in flight (owner request): a wide disc
+            // that only shrinks a little as it lands in the pill.
+            val diameterDp = 38f * (1f - p * 0.30f)
+            Box(
+                Modifier
+                    .offset(x = (x - diameterDp / 2f).dp, y = (y - diameterDp / 2f).dp)
+                    .graphicsLayer { rotationZ = wave * 24f * side },
+            ) {
+                CoinBadge(coinSymbol, coinName, diameterDp.dp)
+            }
         }
     }
 }

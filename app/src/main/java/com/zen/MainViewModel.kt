@@ -16,6 +16,7 @@ import com.zen.wallet.NetworkPrefs
 import com.zen.wallet.PersistentAuthorizationCache
 import com.zen.wallet.SendController
 import com.zen.wallet.SolanaNetwork
+import com.zen.wallet.WalletPromptStore
 import com.zen.wallet.WalletSession
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -88,6 +89,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // governs the session. Awaiting from the sheet does not
             // cancel the wallet call if the sheet goes away.
             host.lifecycleScope.async {
+                // The wallet's own signing activity is about to be
+                // in front of Zen (Phantom for the owner): flag it
+                // so ZenIsland and the overlay window hide fully
+                // and pass every tap to the wallet until it returns.
+                WalletPromptStore.setActive(true)
                 try {
                     // Seeker Wallet reports
                     // supportsSignAndSendTransactions=false (official
@@ -122,6 +128,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         seekerConnect.disconnect()
                     }
                     throw e
+                } finally {
+                    WalletPromptStore.setActive(false)
                 }
             }.await()
         }
