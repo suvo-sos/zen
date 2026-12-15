@@ -77,7 +77,6 @@ import com.zen.island.ClosedMode
 import com.zen.island.DataAttribution
 import com.zen.island.IslandMono
 import com.zen.island.IslandSans
-import com.zen.island.JupiterPrefs
 import com.zen.island.MarketData
 import com.zen.island.RollingText
 import com.zen.island.loadIslandBackgroundBitmap
@@ -140,8 +139,6 @@ fun HomeScreen(
                             onConnect = onConnect,
                             onDisconnect = onDisconnect,
                         )
-                        Spacer(Modifier.height(12.dp))
-                        JupiterCard(state = state)
                         Spacer(Modifier.height(24.dp))
                     }
                     1 -> {
@@ -493,80 +490,6 @@ fun HomeScreenDisconnectedPreview() {
     }
 }
 
-/**
- * Jupiter connection on the app page: connecting opts the
- * connected wallet into swap monitoring on the island's Trades
- * page (no Jupiter login exists — the wallet address is it).
- */
-@Composable
-private fun JupiterCard(state: WalletUiState) {
-    val context = LocalContext.current
-    val jupiterAddress = JupiterPrefs.connectedAddress
-    val connected = state.address != null && jupiterAddress == state.address
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color.White)
-            .border(1.dp, Color.Black.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                painter = painterResource(R.drawable.ic_swap),
-                contentDescription = null,
-                tint = ZenInk,
-                modifier = Modifier.size(26.dp),
-            )
-            Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Trade monitoring",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = ZenInk,
-                )
-                Text(
-                    text = when {
-                        connected -> "Monitoring ${state.address?.take(4) ?: ""}…${state.address?.takeLast(4) ?: ""}"
-                        state.address != null -> "See your wallet swaps on the island"
-                        else -> "Connect a wallet first"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ZenInk.copy(alpha = 0.6f),
-                )
-            }
-            if (connected) {
-                OutlinedButton(
-                    onClick = { JupiterPrefs.disconnect(context) },
-                    shape = RoundedCornerShape(22.dp),
-                    modifier = Modifier.height(44.dp),
-                    border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.22f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Black),
-                ) {
-                    Text("Disconnect", color = ZenInk)
-                }
-            } else {
-                Button(
-                    onClick = { state.address?.let { JupiterPrefs.connect(context, it) } },
-                    enabled = state.address != null,
-                    shape = RoundedCornerShape(22.dp),
-                    modifier = Modifier.height(44.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.Black,
-                        contentColor = Color.White,
-                    ),
-                ) {
-                    Text(
-                        text = "Connect",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-        }
-    }
-}
 
 /** Closed-island settings on the Island tab: mode + tracked coin. */
 @Composable
